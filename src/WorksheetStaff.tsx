@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import type { GeneratedWorksheet } from './music'
+import type { GeneratedNote, GeneratedWorksheet } from './music'
 
 function createStaveNote(
   StaveNote: typeof import('vexflow').StaveNote,
   Accidental: typeof import('vexflow').Accidental,
   letter: string,
   octave: number,
-  accidental: '#' | 'b' | 'n' | null,
+  accidental: GeneratedNote['accidental'],
 ) {
   const note = new StaveNote({ keys: [`${letter}/${octave}`], duration: 'q' })
   if (accidental) note.addModifier(new Accidental(accidental), 0)

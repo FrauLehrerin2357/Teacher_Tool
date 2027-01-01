@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { IntervalStaff } from './IntervalStaff'
 import { WorksheetStaff } from './WorksheetStaff'
-import { createRandomIntervals, createRandomWorksheet, intervalNames, type AccidentalMode, type GeneratedInterval, type GeneratedWorksheet, type IntervalClef } from './music'
+import { createRandomIntervals, createRandomWorksheet, getIntervalQualities, intervalNames, intervalQualities, type AccidentalMode, type GeneratedInterval, type GeneratedWorksheet, type IntervalClef, type IntervalQuality } from './music'
 
 type KeySignature = {
   id: string
@@ -341,12 +341,17 @@ function WorksheetConfigurator() {
 function IntervalGenerator() {
   const [countInput, setCountInput] = useState('12')
   const [selectedSizes, setSelectedSizes] = useState<number[]>([2, 3, 4, 5])
+  const [selectedQualities, setSelectedQualities] = useState<IntervalQuality[]>(['perfect', 'major', 'minor'])
   const [clef, setClef] = useState<IntervalClef>('treble')
   const [measuresPerRow, setMeasuresPerRow] = useState(2)
   const [intervals, setIntervals] = useState<GeneratedInterval[] | null>(null)
   const count = Number(countInput)
   const validCount = Number.isInteger(count) && count >= 1 && count <= 64
   const intervalMeasureCount = intervals ? Math.ceil(intervals.length / 4) : 0
+  const qualitiesCoverSizes = selectedSizes.length > 0 && selectedSizes.every((size) =>
+    selectedQualities.some((quality) => getIntervalQualities(size).includes(quality)),
+  )
+  const canGenerate = validCount && selectedSizes.length > 0 && selectedQualities.length > 0 && qualitiesCoverSizes
 
   function toggleSize(size: number) {
     setSelectedSizes((current) => current.includes(size)
@@ -355,9 +360,16 @@ function IntervalGenerator() {
     setIntervals(null)
   }
 
+  function toggleQuality(quality: IntervalQuality) {
+    setSelectedQualities((current) => current.includes(quality)
+      ? current.filter((value) => value !== quality)
+      : [...current, quality])
+    setIntervals(null)
+  }
+
   function generateIntervals() {
-    if (!validCount || selectedSizes.length === 0) return
-    const nextIntervals = createRandomIntervals(count, selectedSizes, clef)
+    if (!canGenerate) return
+    const nextIntervals = createRandomIntervals(count, selectedSizes, selectedQualities, clef)
     setMeasuresPerRow((current) => Math.min(current, Math.ceil(nextIntervals.length / 4)))
     setIntervals(nextIntervals)
   }
@@ -471,6 +483,37 @@ function IntervalGenerator() {
               <small id="interval-choice-help" className="interval-help">Diatonische Intervalle von der Prime bis zur Duodezime. Der höchste Ton ist c'''.</small>
               {selectedSizes.length === 0 && <small id="interval-choice-error" className="field-error">Wähle mindestens ein Intervall aus.</small>}
             </section>
+
+            <section className="form-section interval-form-section" aria-labelledby="interval-quality-title">
+              <div className="section-heading">
+                <span className="section-number">04</span>
+                <div>
+                  <h2 id="interval-quality-title">Qualität</h2>
+                  <p>Wähle, welche Intervallqualitäten vorkommen dürfen.</p>
+                </div>
+              </div>
+              <fieldset className="interval-choices interval-quality-choices" aria-describedby="interval-quality-help interval-quality-error">
+                <legend className="sr-only">Mögliche Intervallqualitäten</legend>
+                {intervalQualities.map(({ value, label, shortLabel }) => {
+                  const available = selectedSizes.some((size) => getIntervalQualities(size).includes(value))
+                  return (
+                    <label className={`interval-choice${selectedQualities.includes(value) ? ' is-selected' : ''}${available ? '' : ' is-disabled'}`} key={value}>
+                      <input
+                        type="checkbox"
+                        checked={selectedQualities.includes(value)}
+                        disabled={!available && !selectedQualities.includes(value)}
+                        onChange={() => toggleQuality(value)}
+                      />
+                      <span className="interval-choice-number">{shortLabel}</span>
+                      <span>{label}</span>
+                    </label>
+                  )
+                })}
+              </fieldset>
+              <small id="interval-quality-help" className="interval-help">Groß und klein passen zu Sekunde, Terz, Sexte, Septime und ihren Oktavlagen; rein zu Prime, Quarte, Quinte, Oktave und ihren Oktavlagen. Übermäßig und vermindert sind bei allen Größen möglich.</small>
+              {!qualitiesCoverSizes && selectedSizes.length > 0 && selectedQualities.length > 0 && <small id="interval-quality-error" className="field-error">Wähle für jede Intervallgröße mindestens eine passende Qualität aus.</small>}
+              {selectedQualities.length === 0 && <small id="interval-quality-error" className="field-error">Wähle mindestens eine Intervallqualität aus.</small>}
+            </section>
           </form>
 
           <aside className="summary-panel interval-summary" aria-labelledby="interval-summary-title">
@@ -488,8 +531,11 @@ function IntervalGenerator() {
                 : selectedSizes.length <= 2
                   ? selectedSizes.map((size) => intervalNames[size - 1]).join(' · ')
                   : `${intervalNames[selectedSizes[0] - 1]} + ${selectedSizes.length - 1} weitere`}</strong></div>
+              <div className="summary-detail"><span>Qualität</span><strong>{selectedQualities.length === 0
+                ? 'Keine'
+                : selectedQualities.map((quality) => intervalQualities.find((option) => option.value === quality)?.label).join(' · ')}</strong></div>
             </div>
-            <button className="generate-button" type="button" onClick={generateIntervals} disabled={!validCount || selectedSizes.length === 0}>
+            <button className="generate-button" type="button" onClick={generateIntervals} disabled={!canGenerate}>
               <span aria-hidden="true">✦</span>
               {intervals ? 'Neu generieren' : 'Intervalle generieren'}
             </button>

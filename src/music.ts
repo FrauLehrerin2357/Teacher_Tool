@@ -3,7 +3,7 @@ export type AccidentalMode = 'none' | 'single' | 'key'
 export type GeneratedNote = {
   letter: string
   octave: number
-  accidental: '#' | 'b' | 'n' | null
+  accidental: '#' | 'b' | 'bb' | 'n' | null
 }
 
 export type GeneratedWorksheet = {
@@ -17,9 +17,11 @@ export type GeneratedWorksheet = {
 }
 
 export type IntervalClef = 'treble' | 'bass'
+export type IntervalQuality = 'perfect' | 'major' | 'minor' | 'augmented' | 'diminished'
 
 export type GeneratedInterval = {
   size: number
+  quality: IntervalQuality
   lower: GeneratedNote
   upper: GeneratedNote
 }
@@ -37,6 +39,14 @@ export const intervalNames = [
   'Dezime',
   'Undezime',
   'Duodezime',
+]
+
+export const intervalQualities: { value: IntervalQuality; label: string; shortLabel: string }[] = [
+  { value: 'perfect', label: 'Rein', shortLabel: 'R' },
+  { value: 'major', label: 'Groß', shortLabel: 'G' },
+  { value: 'minor', label: 'Klein', shortLabel: 'K' },
+  { value: 'augmented', label: 'Übermäßig', shortLabel: 'Ü' },
+  { value: 'diminished', label: 'Vermindert', shortLabel: 'V' },
 ]
 
 const naturalPitches = Array.from({ length: 5 }, (_, octaveIndex) => {
@@ -115,9 +125,32 @@ function diatonicNote(index: number): GeneratedNote {
   }
 }
 
+export function getIntervalQualities(size: number): IntervalQuality[] {
+  const simpleSize = ((size - 1) % 7) + 1
+  return [1, 4, 5].includes(simpleSize)
+    ? ['perfect', 'augmented', 'diminished']
+    : ['major', 'minor', 'augmented', 'diminished']
+}
+
+function qualitySemitoneAdjustment(size: number, quality: IntervalQuality) {
+  const simpleSize = ((size - 1) % 7) + 1
+  if (quality === 'augmented') return 1
+  if (quality === 'diminished') return [1, 4, 5].includes(simpleSize) ? -1 : -2
+  if (quality === 'minor') return -1
+  return 0
+}
+
+function accidentalForAdjustment(adjustment: number): GeneratedNote['accidental'] {
+  if (adjustment === -2) return 'bb'
+  if (adjustment === -1) return 'b'
+  if (adjustment === 1) return '#'
+  return null
+}
+
 export function createRandomIntervals(
   count: number,
   selectedSizes: number[],
+  selectedQualities: IntervalQuality[],
   clef: IntervalClef,
 ): GeneratedInterval[] {
   if (!Number.isInteger(count) || count < 1 || count > 64) {
@@ -125,6 +158,11 @@ export function createRandomIntervals(
   }
   const sizes = [...new Set(selectedSizes)].filter((size) => Number.isInteger(size) && size >= 1 && size <= 12)
   if (sizes.length === 0) throw new Error('Wähle mindestens ein Intervall aus.')
+  const qualities = [...new Set(selectedQualities)].filter((quality) => intervalQualities.some((option) => option.value === quality))
+  if (qualities.length === 0) throw new Error('Wähle mindestens eine Intervallqualität aus.')
+  if (sizes.some((size) => !qualities.some((quality) => getIntervalQualities(size).includes(quality)))) {
+    throw new Error('Wähle für jede Intervallgröße mindestens eine passende Qualität aus.')
+  }
 
   const lowestNote = clef === 'treble'
     ? { letter: 'C', octave: 4, accidental: null }
@@ -134,53 +172,37 @@ export function createRandomIntervals(
     ? { letter: 'C', octave: 6, accidental: null }
     : { letter: 'D', octave: 4, accidental: null }
   const highestIndex = diatonicIndex(highestNote)
-  const shuffledSizes = [...sizes]
-  for (let index = shuffledSizes.length - 1; index > 0; index--) {
+  const combinations = sizes.flatMap((size) => qualities
+    .filter((quality) => getIntervalQualities(size).includes(quality))
+    .map((quality) => ({ size, quality })))
+  for (let index = combinations.length - 1; index > 0; index--) {
     const swapIndex = Math.floor(Math.random() * (index + 1))
-    const currentSize = shuffledSizes[index]
-    shuffledSizes[index] = shuffledSizes[swapIndex]
-    shuffledSizes[swapIndex] = currentSize
+    const currentCombination = combinations[index]
+    combinations[index] = combinations[swapIndex]
+    combinations[swapIndex] = currentCombination
   }
-  const intervalSizes = Array.from({ length: count }, (_, index) => shuffledSizes[index % shuffledSizes.length])
-  for (let index = intervalSizes.length - 1; index > 0; index--) {
+  const intervalCombinations = Array.from({ length: count }, (_, index) => combinations[index % combinations.length])
+  for (let index = intervalCombinations.length - 1; index > 0; index--) {
     const swapIndex = Math.floor(Math.random() * (index + 1))
-    const currentSize = intervalSizes[index]
-    intervalSizes[index] = intervalSizes[swapIndex]
-    intervalSizes[swapIndex] = currentSize
+    const currentCombination = intervalCombinations[index]
+    intervalCombinations[index] = intervalCombinations[swapIndex]
+    intervalCombinations[swapIndex] = currentCombination
   }
 
-  const intervals = intervalSizes.map((size) => {
+  const intervals = intervalCombinations.map(({ size, quality }) => {
     const candidates = Array.from({ length: highestIndex - lowestIndex + 1 }, (_, index) => lowestIndex + index)
       .filter((index) => index + size - 1 <= highestIndex)
     const lowerIndex = candidates[Math.floor(Math.random() * candidates.length)]
+    const lower = diatonicNote(lowerIndex)
+    const upper = diatonicNote(lowerIndex + size - 1)
+    upper.accidental = accidentalForAdjustment(qualitySemitoneAdjustment(size, quality))
     return {
       size,
-      lower: diatonicNote(lowerIndex),
-      upper: diatonicNote(lowerIndex + size - 1),
+      quality,
+      lower,
+      upper,
     }
   })
-
-  const noteSlots = intervals.flatMap((interval) => (
-    interval.size === 1 ? [interval.lower] : [interval.lower, interval.upper]
-  ))
-  const sharpEligible = noteSlots.filter((note) => !(clef === 'treble' && note.letter === 'C' && note.octave === 6))
-  const availableSlots = [...sharpEligible]
-
-  if (availableSlots.length >= 2) {
-    const sharpNote = availableSlots.splice(Math.floor(Math.random() * availableSlots.length), 1)[0]
-    const flatNote = availableSlots.splice(Math.floor(Math.random() * availableSlots.length), 1)[0]
-    sharpNote.accidental = '#'
-    flatNote.accidental = 'b'
-  } else if (availableSlots.length === 1) {
-    availableSlots[0].accidental = Math.random() < 0.5 ? '#' : 'b'
-  }
-
-  for (const note of noteSlots) {
-    if (note.accidental === null && Math.random() < 0.3) {
-      note.accidental = Math.random() < 0.5 ? '#' : 'b'
-    }
-  }
-
   return intervals
 }
 

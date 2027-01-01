@@ -188,6 +188,7 @@ h1 em { color: var(--green); font-weight: 500; }
 .interval-choice { display: flex; min-height: 38px; align-items: center; gap: 7px; padding: 5px 8px; border: 1px solid #d6dfd6; border-radius: 5px; background: rgba(255, 254, 250, 0.75); color: #56665d; font-size: 10px; cursor: pointer; transition: background-color 140ms ease, border-color 140ms ease; }
 .interval-choice:hover { border-color: #a5bba7; }
 .interval-choice.is-selected { border-color: var(--green); background: #f0f6ef; color: var(--green-dark); }
+.interval-choice.is-disabled { opacity: 0.48; }
 .interval-choice input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .interval-choice input:focus-visible + .interval-choice-number { outline: 3px solid #d98464; outline-offset: 3px; }
 .interval-choice-number { display: grid; width: 19px; height: 19px; flex: 0 0 19px; place-items: center; border-radius: 50%; background: #e8eee6; color: var(--green); font-size: 8px; font-weight: 700; }

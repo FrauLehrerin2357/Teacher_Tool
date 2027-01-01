@@ -74,7 +74,7 @@ export function IntervalStaff({
               clef,
             })
             notes.forEach(({ accidental }, noteIndex) => {
-              if (accidental === '#' || accidental === 'b') {
+              if (accidental === '#' || accidental === 'b' || accidental === 'bb') {
                 note.addModifier(new Accidental(accidental), noteIndex)
               }
             })
